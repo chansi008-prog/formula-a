@@ -1,10 +1,87 @@
 import * as THREE from 'three';
 import { drawEmblem } from './teams.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 // 2026 규정 느낌의 오픈휠 차 (코드로 만든 모형). 차 좌표: +z 앞, +y 위, +x = 차의 왼쪽.
 // 크기: 길이 약 5.3m, 폭 1.9m, 휠베이스 3.4m.
 export const CAR = { FA: 1.72, RA: -1.68, TRK: 0.80, WR: 0.36, EYE: new THREE.Vector3(0, 0.86, -0.16) };
+
+/* ---------- 블렌더 모형 (models/f1car.glb) ---------- */
+let MODEL = null;
+export let QUALITY = 1;
+export async function loadCarModel(url, quality) {
+  QUALITY = quality;
+  try {
+    const g = await new GLTFLoader().loadAsync(url);
+    MODEL = g.scene;
+    Object.assign(CAR, { FA: 1.62, RA: -1.78, TRK: 0.80, WR: 0.35 });
+    CAR.EYE.set(0, 0.87, 0.10);
+    return true;
+  } catch (e) { console.warn('차 모형을 못 불러옴, 코드 모형 사용', e); return false; }
+}
+// 무늬별로 어느 부분을 어떤 색으로 (b=주색, s=보조색, a=강조색, c=카본)
+const LIVERY = {
+  classic: { nose: 's', podL: 'b', podR: 'b', fwm: 's', fwf: 'b', fwe: 'b', rwm: 's', rwe: 'c', fin: 's', drs: 'c' },
+  twotone: { nose: 's', podL: 'b', podR: 'b', fwm: 's', fwf: 's', fwe: 'b', rwm: 's', rwe: 's', fin: 's', drs: 'b' },
+  fade: { nose: 's', podL: 'b', podR: 'b', fwm: 's', fwf: 'b', fwe: 's', rwm: 'b', rwe: 's', fin: 's', drs: 'a' },
+  split: { nose: 'b', podL: 'b', podR: 's', fwm: 's', fwf: 'b', fwe: 's', rwm: 's', rwe: 'c', fin: 's', drs: 'c' },
+  lines: { nose: 'b', podL: 'b', podR: 'b', fwm: 's', fwf: 's', fwe: 'b', rwm: 's', rwe: 'c', fin: 's', drs: 'a' },
+  half: { nose: 's', podL: 'b', podR: 's', fwm: 'a', fwf: 'b', fwe: 's', rwm: 'a', rwe: 'b', fin: 'a', drs: 'c' },
+};
+function paintMat(color, q) {
+  return q >= 1 ? new THREE.MeshPhysicalMaterial({ color, roughness: 0.32, metalness: 0.3, clearcoat: 1, clearcoatRoughness: 0.06 })
+    : new THREE.MeshStandardMaterial({ color, roughness: 0.35, metalness: 0.25 });
+}
+const MSH = {};
+function modelShared() {
+  if (MSH.carbon) return MSH;
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64; const g = cv.getContext('2d');
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { g.fillStyle = (x + y) % 2 ? '#1b1d22' : '#121317'; g.fillRect(x * 8, y * 8, 8, 8); }
+  const ct = new THREE.CanvasTexture(cv); ct.wrapS = ct.wrapT = THREE.RepeatWrapping;
+  MSH.carbon = new THREE.MeshStandardMaterial({ color: '#2a2c31', roughness: 0.38, metalness: 0.35 });
+  MSH.tire = new THREE.MeshStandardMaterial({ color: '#191919', roughness: 0.92 });
+  MSH.band = new THREE.MeshStandardMaterial({ color: '#f2c200', roughness: 0.6 });
+  MSH.rim = new THREE.MeshStandardMaterial({ color: '#3d4148', roughness: 0.3, metalness: 0.85 });
+  MSH.dark = new THREE.MeshStandardMaterial({ color: '#08090b', roughness: 0.8 });
+  MSH.glass = new THREE.MeshStandardMaterial({ color: '#1b2533', roughness: 0.05, metalness: 0.9 });
+  MSH.tail = new THREE.MeshBasicMaterial({ color: '#ff2a1a' });
+  return MSH;
+}
+function buildModelCar(team, num, opts) {
+  const S = sharedMats(), M = modelShared();
+  const car = new THREE.Group();
+  const root = MODEL.clone(true); root.rotation.y = Math.PI; car.add(root);
+  const col = { b: paintMat(team.base, QUALITY), s: paintMat(team.sec, QUALITY), a: paintMat(team.acc, QUALITY), c: M.carbon };
+  const L = LIVERY[team.pattern] || LIVERY.classic;
+  const helmetM = paintMat(team.acc === '#ffffff' ? team.sec : team.acc, 1);
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    o.castShadow = true; o.receiveShadow = false;
+    const n = o.material.name;
+    o.material = n === 'paint' ? col.b : L[n] ? col[L[n]] : n === 'acc' ? col.a : n === 'helmet' ? helmetM : M[n] || M.carbon;
+  });
+  const wheels = [];
+  for (const nm of ['wFL', 'wFR', 'wRL', 'wRR']) {
+    const node = root.getObjectByName(nm); if (!node) continue;
+    const pivot = new THREE.Group(); pivot.position.copy(node.position);
+    root.add(pivot); node.position.set(0, 0, 0); pivot.add(node);
+    wheels.push({ pivot, spin: node, front: nm[1] === 'F', r: nm[1] === 'F' ? 0.345 : 0.36, sign: -1 });
+  }
+  const drs = root.getObjectByName('drs');
+  const helmet = root.getObjectByName('helmet');
+  // 엠블럼 (사이드포드 옆) + 번호 (코 위)
+  const emM = new THREE.MeshBasicMaterial({ map: emblemTex(team), transparent: true, alphaTest: 0.5 });
+  for (const sx of [1, -1]) {
+    const em = mesh(new THREE.PlaneGeometry(0.26, 0.26), emM, sx * 0.748, 0.40, 0.42); em.rotation.y = (sx * Math.PI) / 2; car.add(em);
+  }
+  const nt = mesh(new THREE.PlaneGeometry(0.2, 0.1), new THREE.MeshBasicMaterial({ map: numberTex(num, '#fff', 'rgba(0,0,0,0)'), transparent: true, alphaTest: 0.4 }), 0, 0.44, 2.0);
+  nt.rotation.x = -Math.PI / 2 + 0.12; nt.rotation.z = Math.PI; car.add(nt);
+  const sh = mesh(new THREE.PlaneGeometry(2.4, 6.0), S.shadow, 0, 0.02, 0.25); sh.rotation.x = -Math.PI / 2; sh.renderOrder = -1; car.add(sh);
+  const out = { group: car, wheels, helmet, drs, drsAxis: -1, base: col.b, sec: col.s, acc: col.a, blob: sh };
+  if (opts.cockpit) Object.assign(out, buildCockpit(car, team, S, true));
+  return out;
+}
 
 // 단면을 이어 만든 매끈한 몸통. sec: [z, 반폭, 아래y, 위y, 둥글기, 가운데x]
 function loft(secs, seg = 20, capEnds = true) {
@@ -113,6 +190,7 @@ function wheel(r, w, S, front) {
  * team: TEAMS 항목, num: 차 번호, opts.cockpit: 운전석 안쪽(핸들·화면) 포함
  */
 export function buildCar(team, num, opts = {}) {
+  if (MODEL) return buildModelCar(team, num, opts);
   const S = sharedMats();
   const car = new THREE.Group();
   const base = new THREE.MeshStandardMaterial({ color: team.base, roughness: 0.32, metalness: 0.25 });
@@ -203,22 +281,22 @@ export function buildCar(team, num, opts = {}) {
   for (const [az, ww, front] of [[CAR.FA, 0.30, true], [CAR.RA, 0.38, false]]) for (const sx of [1, -1]) {
     const pivot = new THREE.Group(); pivot.position.set(sx * CAR.TRK, CAR.WR, az);
     const w = wheel(CAR.WR, ww, S, front); pivot.add(w);
-    car.add(pivot); wheels.push({ pivot, spin: w, front });
+    car.add(pivot); wheels.push({ pivot, spin: w, front, r: CAR.WR, sign: 1 });
   }
   // 그림자
   const sh = mesh(new THREE.PlaneGeometry(2.3, 5.6), S.shadow, 0, 0.02, 0.1); sh.rotation.x = -Math.PI / 2; sh.renderOrder = -1; car.add(sh);
 
   sh.userData.keep = true;
   mergeStatic(car); mergeStatic(fw); mergeStatic(rw);
-  const out = { group: car, wheels, helmet, drs, base, sec, acc };
+  const out = { group: car, wheels, helmet, drs, drsAxis: 1, base, sec, acc, blob: sh };
   if (opts.cockpit) Object.assign(out, buildCockpit(car, team, S));
   return out;
 }
 
 // 운전석 안: 핸들 + 핸들 위 화면, 앞쪽 계기 덮개
-function buildCockpit(car, team, S) {
+function buildCockpit(car, team, S, model = false) {
   const wheelG = new THREE.Group();
-  wheelG.position.set(0, 0.60, 0.36);
+  if (model) wheelG.position.set(0, 0.585, 0.50); else wheelG.position.set(0, 0.60, 0.36);
   wheelG.rotation.x = 0.42; // 핸들 면이 운전자 눈(뒤·위)을 보도록
   const body = new THREE.Group(); wheelG.add(body);
   // 핸들 몸체: 넓은 판 + 양쪽 손잡이
@@ -246,9 +324,11 @@ function buildCockpit(car, team, S) {
   scr.rotation.y = Math.PI; body.add(scr);
   car.add(wheelG);
   // 운전석 안쪽 가장자리 (보기 좋게, 몸통 위에 겹침)
-  const rimM = new THREE.MeshStandardMaterial({ color: '#141518', roughness: 0.8 });
-  for (const sx of [1, -1]) { const p = mesh(box(0.06, 0.06, 0.9), rimM, sx * 0.29, 0.61, 0.15); car.add(p); }
-  const front = mesh(box(0.56, 0.08, 0.1), rimM, 0, 0.62, 0.62); car.add(front);
+  if (!model) {
+    const rimM = new THREE.MeshStandardMaterial({ color: '#141518', roughness: 0.8 });
+    for (const sx of [1, -1]) { const p = mesh(box(0.06, 0.06, 0.9), rimM, sx * 0.29, 0.61, 0.15); car.add(p); }
+    const front = mesh(box(0.56, 0.08, 0.1), rimM, 0, 0.62, 0.62); car.add(front);
+  }
   return { steer: body, steerRoot: wheelG, screen: { cv, ctx: cv.getContext('2d'), tex }, leds };
 }
 

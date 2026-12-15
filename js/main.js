@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { TEAMS, emblemURL } from './teams.js';
 import { CIRCUITS, SEG, buildTrackData, buildTrackMeshes, buildScenery, makeGroundFn, gridSlot } from './track.js';
-import { buildCar, drawScreen, CAR } from './car.js';
+import { buildCar, drawScreen, CAR, loadCarModel } from './car.js';
+import { makeEnvironment, makeComposer, makeParticles } from './fx.js';
 import { createAudio } from './audio.js';
 import { PH, grip, newCar, locate, stepPlayer, stepAI, collide, slipstream, racingLine, speedProfile, aiBrain, assistSteer } from './sim.js';
 
@@ -40,7 +41,18 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 2200);
 const hemi = new THREE.HemisphereLight('#dbe8ff', '#6b6152', 1.25); scene.add(hemi);
-const sun = new THREE.DirectionalLight('#fff3df', 2.1); sun.position.set(-300, 500, 200); scene.add(sun);
+const sun = new THREE.DirectionalLight('#fff3df', 2.1); sun.position.set(-300, 500, 200); scene.add(sun); scene.add(sun.target);
+const SUN_DIR = sun.position.clone().normalize();
+scene.environment = makeEnvironment(renderer, SUN_DIR);
+if (S.quality >= 1) {
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  sun.castShadow = true;
+  const sz = S.quality >= 2 ? 2048 : 1024; sun.shadow.mapSize.set(sz, sz);
+  const sc = sun.shadow.camera; sc.left = -28; sc.right = 28; sc.top = 28; sc.bottom = -28; sc.near = 1; sc.far = 260;
+  sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
+}
+let composer = null;
+const parts = makeParticles(scene, S.quality);
 let fogCol = new THREE.Color('#cfe2f2');
 scene.fog = new THREE.Fog(fogCol, 250, 1500);
 // 하늘
@@ -57,6 +69,7 @@ function resize() {
   r.classList.toggle('rot', ROT());
   r.style.setProperty('--rw', innerHeight + 'px'); r.style.setProperty('--rh', innerWidth + 'px');
   renderer.setSize(VW(), VH(), false);
+  if (composer) composer.setSize(VW(), VH());
   camera.aspect = VW() / VH(); camera.updateProjectionMatrix();
   const fx = $('fx'); fx.width = Math.round(VW() * 0.5); fx.height = Math.round(VH() * 0.5);
 }
@@ -78,6 +91,7 @@ async function loadCircuit(id) {
   const sc = buildScenery(TR, groundFn, S.quality);
   trackGroup.add(sc);
   waterTex = sc.userData.water?.userData.flow || null;
+  if (S.quality >= 1) trackGroup.traverse((o) => { if (o.isMesh) o.receiveShadow = true; });
   scene.add(trackGroup);
   LINE = racingLine(TR);
   PROF = speedProfile(TR, LINE, 1);
@@ -156,8 +170,8 @@ function poseCar(c, dt) {
   // 바퀴
   c.spin = (c.spin + (c.v * dt) / CAR.WR) % (Math.PI * 2);
   const steerA = c.player ? c.steer * 0.35 : clamp(-(c.latG || 0) / Math.max(25, c.v * c.v) * 3, -0.35, 0.35);
-  for (const w of c.mesh.wheels) { w.spin.rotation.x = c.spin; if (w.front) w.pivot.rotation.y = -steerA; }
-  if (c.mesh.drs) c.mesh.drs.rotation.x = lerp(c.mesh.drs.rotation.x, c.drsOpen ? -0.75 : 0, Math.min(1, dt * 10));
+  for (const w of c.mesh.wheels) { w.spin.rotation.x = w.sign * c.spin * (CAR.WR / w.r); if (w.front) w.pivot.rotation.y = -steerA * w.sign; }
+  if (c.mesh.drs) c.mesh.drs.rotation.x = lerp(c.mesh.drs.rotation.x, c.drsOpen ? -0.75 * c.mesh.drsAxis : 0, Math.min(1, dt * 10));
 }
 
 /* ---------------- 입력: 기울기 ---------------- */
@@ -495,9 +509,13 @@ function step(dt) {
     c.drsOk = true;
     stepAI(TR, LINE, c, dt, cars, raceT);
   }
-  collide(TR, cars, (a, b, hit) => { if ((a === me || b === me) && hit > 1.5) { audio.thud(Math.min(0.45, hit * 0.05)); buzz(Math.min(100, 30 + hit * 6)); shake = Math.min(1, shake + hit * 0.05); } });
+  collide(TR, cars, (a, b, hit) => {
+    if (hit > 2) sparksAt((a.x + b.x) / 2, (a.y + b.y) / 2 + 0.3, (a.z + b.z) / 2, (a.v + b.v) / 2, a.h, Math.min(30, hit * 3));
+    if ((a === me || b === me) && hit > 1.5) { audio.thud(Math.min(0.45, hit * 0.05)); buzz(Math.min(100, 30 + hit * 6)); shake = Math.min(1, shake + hit * 0.05); }
+  });
   locate(TR, me);
   for (const c of cars) lapProgress(c, raceT);
+  carFx(dt);
   if (me.wallHit > 3) { audio.thud(Math.min(0.5, me.wallHit * 0.02)); buzz(Math.min(120, me.wallHit * 4)); shake = Math.min(1, shake + me.wallHit * 0.04); }
   // 역주행·멈춤
   const rel = Math.abs(wrapA(me.h - TR.hd[me.idx]));
@@ -660,13 +678,56 @@ function frame(now) {
     menuCamera(dt);
   }
   updateSound();
-  renderer.render(scene, camera);
+  // 그림자는 내 차 둘레만
+  if (sun.castShadow && me) { sun.target.position.set(me.x, me.y, me.z); sun.position.copy(sun.target.position).addScaledVector(SUN_DIR, 120); }
+  parts.update(dt);
+  if (composer) {
+    const blur = playing && view !== 2 ? clamp((me.v - 45) / 45, 0, 1) * 0.9 : playing ? clamp((me.v - 60) / 40, 0, 1) * 0.4 : 0;
+    composer.speed.uniforms.amount.value = blur;
+    composer.comp.render();
+  } else renderer.render(scene, camera);
+}
+
+/* ---------------- 불꽃 · 타이어 연기 ---------------- */
+function sparksAt(x, y, z, v, h, n) {
+  for (let i = 0; i < n; i++) {
+    const sp = v * (0.5 + Math.random() * 0.4);
+    parts.spark(x, y, z, Math.sin(h) * sp + (Math.random() - 0.5) * 6, 1 + Math.random() * 3, Math.cos(h) * sp + (Math.random() - 0.5) * 6);
+  }
+}
+function carFx(dt) {
+  for (const c of cars) {
+    const d = Math.hypot(c.x - me.x, c.z - me.z);
+    if (d > 120) continue;
+    const sh = Math.sin(c.h), ch = Math.cos(c.h);
+    // 바닥 판이 노면에 긁혀 튀는 불꽃 (빠른 직선, 연석, 언덕 아래)
+    const bump = (c.curb || 0) * 2 + Math.abs(c.lonG || 0) * 0.01;
+    const rate = c.v > 62 ? (c.v - 62) * 0.35 * (0.4 + bump) : 0;
+    let n = rate * dt; while (n > 0) { if (Math.random() < n) {
+      const side = (Math.random() - 0.5) * 1.2;
+      const x = c.x - sh * 1.9 + ch * side, z = c.z - ch * 1.9 - sh * side;
+      const back = -c.v * (0.25 + Math.random() * 0.25);
+      parts.spark(x, c.y + 0.05, z, sh * (c.v + back) + (Math.random() - 0.5) * 3, 0.5 + Math.random() * 2.2, ch * (c.v + back) + (Math.random() - 0.5) * 3);
+    } n -= 1; }
+    // 미끄러지거나 바퀴가 잠기면 타이어 연기
+    const smoke = c === me ? Math.max(c.slide || 0, c.brk > 0.9 && c.v > 25 ? 0.35 : 0, (c.off || 0) * 0.3) : (c.slide || 0);
+    if (smoke > 0.15 && Math.random() < smoke * dt * 40) {
+      for (const sd of [-0.78, 0.78]) {
+        const ry = c.brk > 0.9 ? 1.62 : -1.78;
+        parts.smoke(c.x + sh * ry + ch * sd, c.y + 0.25, c.z + ch * ry - sh * sd, sh * c.v * 0.3, ch * c.v * 0.3);
+      }
+    }
+  }
 }
 
 /* ---------------- 시작 ---------------- */
 async function boot() {
   try {
+    $('loadMsg').textContent = '차를 만드는 중…';
+    await loadCarModel('models/f1car.glb?v=' + VERSION, S.quality);
+    $('loadMsg').textContent = '서킷을 만드는 중…';
     await loadCircuit(S.circuit);
+    composer = makeComposer(renderer, scene, camera, S.quality); resize();
   } catch (e) { $('loadMsg').textContent = '서킷을 불러오지 못했어요. 새로고침해 주세요.'; console.error(e); return; }
   showcase();
   state = 'menu'; show('home');

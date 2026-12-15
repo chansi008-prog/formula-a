@@ -234,7 +234,7 @@ export function stepAI(tr, line, c, dt, cars, raceT) {
 }
 
 // 차끼리 부딪힘: 차 한 대를 앞·가운데·뒤 원 3개(반지름 0.98m)로 보고 실제 위치에서 겹침을 밀어냄
-const CR = 0.98, COFF = [1.75, 0, -1.6];
+const CR = 0.98, COFF = [2.05, 0.3, -1.5];
 function circles(c) { const sx = Math.sin(c.h), cz = Math.cos(c.h); return COFF.map((o) => [c.x + sx * o, c.z + cz * o]); }
 function shift(tr, c, dx, dz) { // 월드 좌표로 밀기
   if (c.player) { c.x += dx; c.z += dz; return; }
