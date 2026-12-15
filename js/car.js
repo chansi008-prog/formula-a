@@ -296,7 +296,7 @@ export function buildCar(team, num, opts = {}) {
 // 운전석 안: 핸들 + 핸들 위 화면, 앞쪽 계기 덮개
 function buildCockpit(car, team, S, model = false) {
   const wheelG = new THREE.Group();
-  if (model) wheelG.position.set(0, 0.675, 0.43); else wheelG.position.set(0, 0.60, 0.36);
+  if (model) wheelG.position.set(0, 0.70, 0.42); else wheelG.position.set(0, 0.60, 0.36);
   wheelG.rotation.x = 0.42; // 핸들 면이 운전자 눈(뒤·위)을 보도록
   const body = new THREE.Group(); wheelG.add(body);
   // 핸들 몸체: 넓은 판 + 양쪽 손잡이
