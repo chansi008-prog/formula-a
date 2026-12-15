@@ -233,30 +233,53 @@ export function stepAI(tr, line, c, dt, cars, raceT) {
   return di;
 }
 
-// 차끼리 부딪힘: 트랙 좌표(s, lat)로 밀어냄
-export function collide(tr, cars, onHit) {
-  const N = tr.N;
-  for (let a = 0; a < cars.length; a++) for (let b = a + 1; b < cars.length; b++) {
-    const A = cars[a], B = cars[b];
-    let ds = (B.s - A.s) * SEG; if (ds > (N * SEG) / 2) ds -= N * SEG; if (ds < -(N * SEG) / 2) ds += N * SEG;
-    const dl = B.lat - A.lat;
-    if (Math.abs(ds) > 5.2 || Math.abs(dl) > 1.85) continue;
-    const ol = 1.85 - Math.abs(dl), os = 5.2 - Math.abs(ds);
-    if (ol < os * 0.45) { // 옆으로 부딪힘
-      const push = (ol / 2 + 0.02) * Math.sign(dl || 1);
-      move(tr, A, -push); move(tr, B, push);
-    } else { // 앞뒤로 부딪힘: 뒤 차 감속
-      const [back, front] = ds > 0 ? [A, B] : [B, A];
-      if (back.v > front.v) { const dv = back.v - front.v; back.v = front.v + dv * 0.1; front.v += dv * 0.25; }
-      if (!back.player) back.s = (front.s - 5.25 / SEG + N) % N;
-      else { const R = tr.T[back.idx]; back.x -= R.x * os * 0.5; back.z -= R.z * os * 0.5; }
-    }
-    onHit?.(A, B);
-  }
+// 차끼리 부딪힘: 차 한 대를 앞·가운데·뒤 원 3개(반지름 0.98m)로 보고 실제 위치에서 겹침을 밀어냄
+const CR = 0.98, COFF = [1.75, 0, -1.6];
+function circles(c) { const sx = Math.sin(c.h), cz = Math.cos(c.h); return COFF.map((o) => [c.x + sx * o, c.z + cz * o]); }
+function shift(tr, c, dx, dz) { // 월드 좌표로 밀기
+  if (c.player) { c.x += dx; c.z += dz; return; }
+  const N = tr.N, i = Math.floor(c.s) % N, T = tr.T[i], R = tr.R[i];
+  c.s = (((c.s + (dx * T.x + dz * T.z) / SEG) % N) + N) % N;
+  const dl = dx * R.x + dz * R.z;
+  c.lat = clamp(c.lat + dl, -(tr.WALL - 1), tr.WALL - 1);
+  if (c.ai) { c.ai.laneOff += dl; c.ai.laneT = Math.max(c.ai.laneT, 0.8); }
+  placeAI(tr, c);
 }
-function move(tr, c, d) {
-  if (c.player) { const R = tr.R[c.idx]; c.x += R.x * d; c.z += R.z * d; c.lat += d; }
-  else { c.lat = clamp(c.lat + d, -(tr.WALL - 1), tr.WALL - 1); if (c.ai) { c.ai.laneOff += d; c.ai.laneT = 1; } }
+function placeAI(tr, c) {
+  const N = tr.N, ni = Math.floor(c.s) % N, f = c.s - Math.floor(c.s), nj = (ni + 1) % N, P = tr.P, R = tr.R;
+  c.x = P[ni].x + (P[nj].x - P[ni].x) * f + R[ni].x * c.lat; c.z = P[ni].z + (P[nj].z - P[ni].z) * f + R[ni].z * c.lat;
+}
+export function collide(tr, cars, onHit) {
+  for (let pass = 0; pass < 3; pass++) {
+    let any = false;
+    for (let a = 0; a < cars.length; a++) for (let b = a + 1; b < cars.length; b++) {
+      const A = cars[a], B = cars[b];
+      if ((A.x - B.x) ** 2 + (A.z - B.z) ** 2 > 7 * 7) continue;
+      const ca = circles(A), cb = circles(B);
+      let pen = 0, nx = 0, nz = 0;
+      for (const p of ca) for (const q of cb) {
+        const dx = q[0] - p[0], dz = q[1] - p[1], d = Math.hypot(dx, dz), o = 2 * CR - d;
+        if (o > pen) { pen = o; if (d > 1e-4) { nx = dx / d; nz = dz / d; } else { nx = Math.sin(A.h + Math.PI / 2); nz = Math.cos(A.h + Math.PI / 2); } }
+      }
+      if (pen <= 0) continue;
+      any = true;
+      const m = pen / 2 + 0.005;
+      shift(tr, A, -nx * m, -nz * m); shift(tr, B, nx * m, nz * m);
+      if (pass > 0) continue;
+      // 속도: 맞닿는 방향 성분만 주고받기 (질량 같음, 조금 튕김)
+      const vax = Math.sin(A.h) * A.v, vaz = Math.cos(A.h) * A.v, vbx = Math.sin(B.h) * B.v, vbz = Math.cos(B.h) * B.v;
+      const close = (vax - vbx) * nx + (vaz - vbz) * nz;
+      if (close > 0) {
+        const j = close * 0.6;
+        const na = [vax - nx * j, vaz - nz * j], nb = [vbx + nx * j, vbz + nz * j];
+        A.v = Math.max(0, na[0] * Math.sin(A.h) + na[1] * Math.cos(A.h));
+        B.v = Math.max(0, nb[0] * Math.sin(B.h) + nb[1] * Math.cos(B.h));
+        onHit?.(A, B, close);
+      }
+    }
+    if (!any) break;
+  }
+  for (const c of cars) if (c.player) { /* 플레이어는 다음 단계에서 locate 로 다시 맞춤 */ }
 }
 
 // 슬립스트림: 바로 앞 5~45m, 옆 2.5m 이내 차가 있으면 공기저항 감소

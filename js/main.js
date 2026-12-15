@@ -495,7 +495,8 @@ function step(dt) {
     c.drsOk = true;
     stepAI(TR, LINE, c, dt, cars, raceT);
   }
-  collide(TR, cars, (a, b) => { if (a === me || b === me) { const hit = Math.abs(a.v - b.v); if (hit > 2) { audio.thud(Math.min(0.4, hit * 0.04)); buzz(50); } } });
+  collide(TR, cars, (a, b, hit) => { if ((a === me || b === me) && hit > 1.5) { audio.thud(Math.min(0.45, hit * 0.05)); buzz(Math.min(100, 30 + hit * 6)); shake = Math.min(1, shake + hit * 0.05); } });
+  locate(TR, me);
   for (const c of cars) lapProgress(c, raceT);
   if (me.wallHit > 3) { audio.thud(Math.min(0.5, me.wallHit * 0.02)); buzz(Math.min(120, me.wallHit * 4)); shake = Math.min(1, shake + me.wallHit * 0.04); }
   // 역주행·멈춤
