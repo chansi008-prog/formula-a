@@ -558,7 +558,7 @@ function updateCamera(dt, t) {
     g.getWorldQuaternion(tmpQ);
     camera.quaternion.copy(tmpQ);
     camera.rotateY(Math.PI); // 차 +z 를 보도록
-    camera.rotateX(view === 0 ? -0.07 + gLon * 0.006 + n2 * amp * 2 : -0.05);
+    camera.rotateX(view === 0 ? -0.11 + gLon * 0.006 + n2 * amp * 2 : -0.05);
     camera.rotateZ(roll + (view === 0 ? gLat * 0.010 : 0) + n1 * amp * 1.5);
     fov = (view === 0 ? 64 : 60) + clamp(v - 20, 0, 80) * 0.19;
   }

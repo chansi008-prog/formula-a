@@ -16,7 +16,7 @@ export async function loadCarModel(url, quality) {
     const g = await new GLTFLoader().loadAsync(url);
     MODEL = g.scene;
     Object.assign(CAR, { FA: 1.62, RA: -1.78, TRK: 0.80, WR: 0.35 });
-    CAR.EYE.set(0, 0.81, 0.17);
+    CAR.EYE.set(0, 0.775, 0.16);
     return true;
   } catch (e) { console.warn('차 모형을 못 불러옴, 코드 모형 사용', e); return false; }
 }
@@ -296,7 +296,7 @@ export function buildCar(team, num, opts = {}) {
 // 운전석 안: 핸들 + 핸들 위 화면, 앞쪽 계기 덮개
 function buildCockpit(car, team, S, model = false) {
   const wheelG = new THREE.Group();
-  if (model) wheelG.position.set(0, 0.585, 0.50); else wheelG.position.set(0, 0.60, 0.36);
+  if (model) wheelG.position.set(0, 0.675, 0.43); else wheelG.position.set(0, 0.60, 0.36);
   wheelG.rotation.x = 0.42; // 핸들 면이 운전자 눈(뒤·위)을 보도록
   const body = new THREE.Group(); wheelG.add(body);
   // 핸들 몸체: 넓은 판 + 양쪽 손잡이
@@ -306,7 +306,7 @@ function buildCockpit(car, team, S, model = false) {
     body.add(grip);
     // 색 버튼들
     const cols = ['#e53935', '#43a047', '#1e88e5', '#fdd835'];
-    for (let k = 0; k < 2; k++) body.add(mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.01, 10), new THREE.MeshBasicMaterial({ color: cols[(sx > 0 ? 0 : 2) + k] }), sx * 0.095, 0.035 - k * 0.04, -0.021).rotateX(Math.PI / 2));
+    for (let k = 0; k < 2; k++) body.add(mesh(new THREE.CylinderGeometry(0.0075, 0.0075, 0.01, 10), new THREE.MeshBasicMaterial({ color: cols[(sx > 0 ? 0 : 2) + k] }), sx * 0.095, 0.035 - k * 0.04, -0.021).rotateX(Math.PI / 2));
     // 다이얼
     body.add(mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.015, 12), S.rim, sx * 0.05, -0.05, -0.022).rotateX(Math.PI / 2));
   }
