@@ -164,14 +164,19 @@ export function makeGroundFn(tr) {
   const cfg = tr.cfg, step = 4, pts = [];
   for (let i = 0; i < tr.N; i += step) pts.push(i);
   return (x, z) => {
-    let best = 1e12, bi = 0;
-    for (const i of pts) { const dx = tr.P[i].x - x, dz = tr.P[i].z - z, d = dx * dx + dz * dz; if (d < best) { best = d; bi = i; } }
+    const near = tr.WALL + 18;
+    // 가장 가까운 길 + 근처 모든 길 중 가장 낮은 높이 기준 (높이가 다른 길이 나란히 지나는 헤어핀에서 땅이 아래 길을 덮지 않도록)
+    let best = 1e12, bi = 0, low = 1e9;
+    for (const i of pts) {
+      const dx = tr.P[i].x - x, dz = tr.P[i].z - z, d2 = dx * dx + dz * dz;
+      if (d2 < best) { best = d2; bi = i; }
+      if (d2 < 160 * 160) { const d = Math.sqrt(d2); low = Math.min(low, tr.P[i].y - 1.5 + Math.max(0, d - near) * cfg.hills); }
+    }
     const d = Math.sqrt(best);
     const sea = cfg.sea && pointInPoly(x, z, cfg.sea);
-    // 트랙 가까이는 도로보다 1.5m 낮게 (땅 격자 삼각형이 도로 위로 솟지 않도록)
-    const base = tr.P[bi].y - 1.5, near = tr.WALL + 18;
+    const base = Math.min(tr.P[bi].y - 1.5, low);
     if (sea) return { h: d < near ? base : Math.max(-6, base - (d - near) * 0.8), d, sea: d > tr.WALL + 10, bi };
-    return { h: base + Math.max(0, d - near) * cfg.hills, d, sea: false, bi };
+    return { h: Math.min(low, tr.P[bi].y - 1.5 + Math.max(0, d - near) * cfg.hills), d, sea: false, bi };
   };
 }
 

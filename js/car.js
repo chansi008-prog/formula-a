@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { drawEmblem } from './teams.js';
+import { drawEmblem } from './teams.js?v=1.0.1';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
@@ -296,7 +296,7 @@ export function buildCar(team, num, opts = {}) {
 // 운전석 안: 핸들 + 핸들 위 화면, 앞쪽 계기 덮개
 function buildCockpit(car, team, S, model = false) {
   const wheelG = new THREE.Group();
-  if (model) wheelG.position.set(0, 0.70, 0.42); else wheelG.position.set(0, 0.60, 0.36);
+  if (model) wheelG.position.set(0, 0.615, 0.44); else wheelG.position.set(0, 0.60, 0.36);
   wheelG.rotation.x = 0.42; // 핸들 면이 운전자 눈(뒤·위)을 보도록
   const body = new THREE.Group(); wheelG.add(body);
   // 핸들 몸체: 넓은 판 + 양쪽 손잡이
@@ -323,6 +323,11 @@ function buildCockpit(car, team, S, model = false) {
   const scr = mesh(new THREE.PlaneGeometry(0.13, 0.065), new THREE.MeshBasicMaterial({ map: tex }), 0, 0.0, -0.019);
   scr.rotation.y = Math.PI; body.add(scr);
   car.add(wheelG);
+  // 핸들은 눈에 가장 가까운 물건: 차체 윗면에 가려지지 않게 맨 위에 그림 (낮게 두어도 화면이 보이도록)
+  if (model) {
+    body.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.depthTest = false; o.renderOrder = 25; } });
+    plate.renderOrder = 20; scr.renderOrder = 30;
+  }
   // 운전석 안쪽 가장자리 (보기 좋게, 몸통 위에 겹침)
   if (!model) {
     const rimM = new THREE.MeshStandardMaterial({ color: '#141518', roughness: 0.8 });

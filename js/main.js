@@ -1,12 +1,12 @@
 import * as THREE from 'three';
-import { TEAMS, emblemURL } from './teams.js';
-import { CIRCUITS, SEG, buildTrackData, buildTrackMeshes, buildScenery, makeGroundFn, gridSlot } from './track.js';
-import { buildCar, drawScreen, CAR, loadCarModel } from './car.js';
-import { makeEnvironment, makeComposer, makeParticles } from './fx.js';
-import { createAudio } from './audio.js';
-import { PH, grip, newCar, locate, stepPlayer, stepAI, collide, slipstream, racingLine, speedProfile, aiBrain, assistSteer } from './sim.js';
+import { TEAMS, emblemURL } from './teams.js?v=1.0.1';
+import { CIRCUITS, SEG, buildTrackData, buildTrackMeshes, buildScenery, makeGroundFn, gridSlot } from './track.js?v=1.0.1';
+import { buildCar, drawScreen, CAR, loadCarModel } from './car.js?v=1.0.1';
+import { makeEnvironment, makeComposer, makeParticles } from './fx.js?v=1.0.1';
+import { createAudio } from './audio.js?v=1.0.1';
+import { PH, grip, newCar, locate, stepPlayer, stepAI, collide, slipstream, racingLine, speedProfile, aiBrain, assistSteer } from './sim.js?v=1.0.1';
 
-export const VERSION = '1.0.0';
+export const VERSION = '1.0.1';
 const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -385,6 +385,7 @@ function cycleView() { view = (view + 1) % 3; applyView(); msg(['운전석', 'T�
 function applyView() {
   if (!myRig) return;
   myRig.helmet.visible = view !== 0;
+  document.querySelector('.spd')?.classList.toggle('hide', view === 0); // 콕핏에서는 핸들 화면이 속도를 보여 줌
   if (myRig.steerRoot) myRig.steerRoot.visible = view === 0;
 }
 $('backBtn').onclick = () => backToTrack();
@@ -750,7 +751,7 @@ boot();
 
 // 시험용
 window.__fa = {
-  get S() { return S; }, get me() { return me; }, get cars() { return cars; }, get TR() { return TR; }, get LINE() { return LINE; }, get PROF() { return PROF; }, get state() { return state; },
+  get S() { return S; }, get me() { return me; }, get cars() { return cars; }, get TR() { return TR; }, get LINE() { return LINE; }, get G() { return groundFn; }, get PROF() { return PROF; }, get state() { return state; },
   // 화면 없이 빠르게 달려 보기: fn(me) → {steer, thr, brk}
   sim(sec, fn) {
     const h = 1 / 120; let t = 0;
