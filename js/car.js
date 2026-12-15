@@ -16,7 +16,7 @@ export async function loadCarModel(url, quality) {
     const g = await new GLTFLoader().loadAsync(url);
     MODEL = g.scene;
     Object.assign(CAR, { FA: 1.62, RA: -1.78, TRK: 0.80, WR: 0.35 });
-    CAR.EYE.set(0, 0.87, 0.10);
+    CAR.EYE.set(0, 0.81, 0.17);
     return true;
   } catch (e) { console.warn('차 모형을 못 불러옴, 코드 모형 사용', e); return false; }
 }
