@@ -315,7 +315,7 @@ function buildCockpit(car, team, S, model = false) {
   for (let k = 0; k < 15; k++) {
     const c = k < 5 ? '#22c55e' : k < 10 ? '#ef4444' : '#a855f7';
     const m = new THREE.MeshBasicMaterial({ color: '#222' }); m.userData.on = new THREE.Color(c);
-    const l = mesh(box(0.010, 0.008, 0.004), m, -0.077 + k * 0.011, 0.058, -0.02); body.add(l); leds.push(m);
+    const l = mesh(box(0.010, 0.008, 0.004), m, 0.077 - k * 0.011, 0.058, -0.02); body.add(l); leds.push(m);
   }
   // 화면 (CanvasTexture)
   const cv = document.createElement('canvas'); cv.width = 320; cv.height = 160;

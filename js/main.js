@@ -170,9 +170,9 @@ function poseCar(c, dt) {
   // 바퀴
   c.spin = (c.spin + (c.v * dt) / CAR.WR) % (Math.PI * 2);
   const steerA = c.player ? c.steer * 0.35 : clamp(-(c.latG || 0) / Math.max(25, c.v * c.v) * 3, -0.35, 0.35);
-  for (const w of c.mesh.wheels) { w.spin.rotation.x = w.sign * c.spin * (CAR.WR / w.r); if (w.front) w.pivot.rotation.y = -steerA * w.sign; }
+  for (const w of c.mesh.wheels) { w.spin.rotation.x = w.sign * c.spin * (CAR.WR / w.r); if (w.front) w.pivot.rotation.y = -steerA; }
   // 콕핏 핸들: 실제 F1처럼 끝에서 끝까지 약 ±100도
-  if (c.mesh.steer) c.mesh.steer.rotation.z = -c.steer * 1.65;
+  if (c.mesh.steer) c.mesh.steer.rotation.z = c.steer * 1.65;
   if (c.mesh.drs) c.mesh.drs.rotation.x = lerp(c.mesh.drs.rotation.x, c.drsOpen ? -0.75 * c.mesh.drsAxis : 0, Math.min(1, dt * 10));
 }
 
