@@ -1,4 +1,4 @@
-import { SEG } from './track.js?v=1.0.1';
+import { SEG } from './track.js?v=1.0.2';
 
 // ---- 차 성능 (아케이드와 시뮬레이션 중간) ----
 export const PH = {

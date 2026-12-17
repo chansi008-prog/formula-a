@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { drawEmblem } from './teams.js?v=1.0.1';
+import { drawEmblem } from './teams.js?v=1.0.2';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
@@ -19,6 +19,38 @@ export async function loadCarModel(url, quality) {
     CAR.EYE.set(0, 0.775, 0.16);
     return true;
   } catch (e) { console.warn('차 모형을 못 불러옴, 코드 모형 사용', e); return false; }
+}
+// 내 차 전용 모형 (models/player_car.glb: 받은 레이싱카를 블렌더로 다듬은 것, 빨강·흰색 고정 배색)
+let PLAYER = null;
+export async function loadPlayerModel(url) {
+  try { PLAYER = (await new GLTFLoader().loadAsync(url)).scene; return true; }
+  catch (e) { console.warn('내 차 모형을 못 불러옴, 기본 모형 사용', e); return false; }
+}
+const PLAYER_EYE = new THREE.Vector3(0, 1.06, -0.12); // 이 모형의 운전석 눈 위치 (+z 앞)
+function buildPlayerCar(opts) {
+  const S = sharedMats(), M = modelShared();
+  const car = new THREE.Group();
+  const root = PLAYER.clone(true); root.rotation.y = Math.PI; car.add(root);
+  const red = paintMat('#d4111b', QUALITY), white = paintMat('#f2f2f2', QUALITY);
+  const grey = new THREE.MeshStandardMaterial({ color: '#3b3e44', roughness: 0.5, metalness: 0.5 });
+  const byName = { u_red: red, u_white: white, u_black: M.tire, u_grey: grey };
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    o.castShadow = true; o.receiveShadow = false;
+    o.material = byName[o.material.name] || red;
+  });
+  const wheels = [];
+  for (const nm of ['wFL', 'wFR', 'wRL', 'wRR']) {
+    const node = root.getObjectByName(nm); if (!node) continue;
+    const pivot = new THREE.Group(); pivot.position.copy(node.position);
+    root.add(pivot); node.position.set(0, 0, 0); pivot.add(node);
+    const r = new THREE.Box3().setFromObject(node).getSize(new THREE.Vector3()).y / 2;
+    wheels.push({ pivot, spin: node, front: nm[1] === 'F', r, sign: -1 });
+  }
+  const sh = mesh(new THREE.PlaneGeometry(2.4, 6.0), S.shadow, 0, 0.02, 0.25); sh.rotation.x = -Math.PI / 2; sh.renderOrder = -1; car.add(sh);
+  const out = { group: car, wheels, helmet: new THREE.Object3D(), drs: null, drsAxis: -1, base: red, sec: white, acc: white, blob: sh, eye: PLAYER_EYE };
+  if (opts.cockpit) Object.assign(out, buildCockpit(car, null, S, true, PLAYER_EYE));
+  return out;
 }
 // 무늬별로 어느 부분을 어떤 색으로 (b=주색, s=보조색, a=강조색, c=카본)
 const LIVERY = {
@@ -49,6 +81,7 @@ function modelShared() {
   return MSH;
 }
 function buildModelCar(team, num, opts) {
+  if (opts.cockpit && PLAYER) return buildPlayerCar(opts);
   const S = sharedMats(), M = modelShared();
   const car = new THREE.Group();
   const root = MODEL.clone(true); root.rotation.y = Math.PI; car.add(root);
@@ -294,9 +327,10 @@ export function buildCar(team, num, opts = {}) {
 }
 
 // 운전석 안: 핸들 + 핸들 위 화면, 앞쪽 계기 덮개
-function buildCockpit(car, team, S, model = false) {
+function buildCockpit(car, team, S, model = false, eye = null) {
   const wheelG = new THREE.Group();
-  if (model) wheelG.position.set(0, 0.615, 0.44); else wheelG.position.set(0, 0.60, 0.36);
+  if (eye) wheelG.position.set(eye.x, eye.y - 0.16, eye.z + 0.28); // 눈 기준 같은 자리
+  else if (model) wheelG.position.set(0, 0.615, 0.44); else wheelG.position.set(0, 0.60, 0.36);
   wheelG.rotation.x = 0.42; // 핸들 면이 운전자 눈(뒤·위)을 보도록
   const body = new THREE.Group(); wheelG.add(body);
   // 핸들 몸체: 넓은 판 + 양쪽 손잡이

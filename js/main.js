@@ -1,12 +1,12 @@
 import * as THREE from 'three';
-import { TEAMS, emblemURL } from './teams.js?v=1.0.1';
-import { CIRCUITS, SEG, buildTrackData, buildTrackMeshes, buildScenery, makeGroundFn, gridSlot } from './track.js?v=1.0.1';
-import { buildCar, drawScreen, CAR, loadCarModel } from './car.js?v=1.0.1';
-import { makeEnvironment, makeComposer, makeParticles } from './fx.js?v=1.0.1';
-import { createAudio } from './audio.js?v=1.0.1';
-import { PH, grip, newCar, locate, stepPlayer, stepAI, collide, slipstream, racingLine, speedProfile, aiBrain, assistSteer } from './sim.js?v=1.0.1';
+import { TEAMS, emblemURL } from './teams.js?v=1.0.2';
+import { CIRCUITS, SEG, buildTrackData, buildTrackMeshes, buildScenery, makeGroundFn, gridSlot } from './track.js?v=1.0.2';
+import { buildCar, drawScreen, CAR, loadCarModel, loadPlayerModel } from './car.js?v=1.0.2';
+import { makeEnvironment, makeComposer, makeParticles } from './fx.js?v=1.0.2';
+import { createAudio } from './audio.js?v=1.0.2';
+import { PH, grip, newCar, locate, stepPlayer, stepAI, collide, slipstream, racingLine, speedProfile, aiBrain, assistSteer } from './sim.js?v=1.0.2';
 
-export const VERSION = '1.0.1';
+export const VERSION = '1.0.2';
 const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -555,7 +555,7 @@ function updateCamera(dt, t) {
     camera.rotateZ(roll * 0.6);
     fov = 62 + v * 0.12;
   } else {
-    const eye = view === 0 ? tmpV.set(-gLat * 0.012, CAR.EYE.y + n2 * amp, CAR.EYE.z + gLon * 0.006) : tmpV.set(0, 1.12, -0.62);
+    const eye = view === 0 ? tmpV.set(-gLat * 0.012, (myRig.eye || CAR.EYE).y + n2 * amp, (myRig.eye || CAR.EYE).z + gLon * 0.006) : tmpV.set(0, 1.12, -0.62);
     eye.x += n1 * amp;
     camera.position.copy(eye).applyMatrix4(g.matrixWorld);
     g.getWorldQuaternion(tmpQ);
@@ -731,7 +731,7 @@ function carFx(dt) {
 async function boot() {
   try {
     $('loadMsg').textContent = '차를 만드는 중…';
-    await loadCarModel('models/f1car.glb?v=' + VERSION, S.quality);
+    await Promise.all([loadCarModel('models/f1car.glb?v=' + VERSION, S.quality), loadPlayerModel('models/player_car.glb?v=' + VERSION)]);
     $('loadMsg').textContent = '서킷을 만드는 중…';
     await loadCircuit(S.circuit);
     composer = makeComposer(renderer, scene, camera, S.quality); resize();
